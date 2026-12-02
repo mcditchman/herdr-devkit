@@ -1,0 +1,6 @@
+/herdr-app-vitals
+/herdr-app-vitals.exe
+/dist/
+# Written into a mod folder by `herdr-app check`
+/mods/*/*.d.ts
+/mods/*/jsconfig.json
