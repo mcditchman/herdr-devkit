@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/compact"
-	"github.com/mcditchman/herdr-app-vitals/internal/store"
+	"github.com/mcditchman/herdr-devkit/internal/compact"
+	"github.com/mcditchman/herdr-devkit/internal/store"
 )
 
 const session = "11111111-2222-3333-4444-555555555555"

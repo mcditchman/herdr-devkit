@@ -1,4 +1,4 @@
-// Reads the labels herdr-app-vitals' Claude Code hooks write on a terminal
+// Reads the labels herdr-devkit's Claude Code hooks write on a terminal
 // (see internal/vitals in the repo). No host calls here, so it runs under
 // Node's test runner as well as in Herdr.
 

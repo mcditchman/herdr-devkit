@@ -13,7 +13,22 @@ import (
 
 // Marker identifies this tool's hook commands; Install replaces and Uninstall
 // removes every hook whose command contains it.
-const Marker = "herdr-app-vitals"
+const Marker = "herdr-devkit"
+
+// legacyMarkers are names this tool's hooks had before; their hooks are
+// replaced and removed too.
+var legacyMarkers = []string{"herdr-app-vitals"}
+
+// isOurs reports whether a hook command is this tool's, under any name.
+func isOurs(command string) bool {
+	for _, m := range append([]string{Marker}, legacyMarkers...) {
+		if strings.Contains(command, m) {
+			return true
+		}
+	}
+
+	return false
+}
 
 // Hook is one hook registration this tool needs.
 type Hook struct {
@@ -208,7 +223,7 @@ func without(hooks object) (object, error) {
 				var cmd struct {
 					Command string `json:"command"`
 				}
-				if json.Unmarshal(c, &cmd) == nil && strings.Contains(cmd.Command, Marker) {
+				if json.Unmarshal(c, &cmd) == nil && isOurs(cmd.Command) {
 					continue
 				}
 

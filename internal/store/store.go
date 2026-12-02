@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/vitals"
+	"github.com/mcditchman/herdr-devkit/internal/vitals"
 )
 
 const (

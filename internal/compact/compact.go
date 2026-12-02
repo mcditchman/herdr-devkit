@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/window"
+	"github.com/mcditchman/herdr-devkit/internal/window"
 )
 
 const (

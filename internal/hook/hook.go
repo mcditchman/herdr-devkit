@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/compact"
-	"github.com/mcditchman/herdr-app-vitals/internal/store"
-	"github.com/mcditchman/herdr-app-vitals/internal/transcript"
-	"github.com/mcditchman/herdr-app-vitals/internal/vitals"
+	"github.com/mcditchman/herdr-devkit/internal/compact"
+	"github.com/mcditchman/herdr-devkit/internal/store"
+	"github.com/mcditchman/herdr-devkit/internal/transcript"
+	"github.com/mcditchman/herdr-devkit/internal/vitals"
 )
 
 // Deps is what a hook run touches outside itself.

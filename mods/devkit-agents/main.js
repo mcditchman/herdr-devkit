@@ -1,8 +1,8 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 //
-// herdr-app-vitals: Herdr's shipped `agents` mod (herdr-app 0.1.18) plus a
+// herdr-devkit: Herdr's shipped `agents` mod (herdr-app 0.1.18) plus a
 // vitals line under each Claude agent: context usage, running subagents and
-// running monitors, read from the labels the herdr-app-vitals hooks write.
+// running monitors, read from the labels the herdr-devkit hooks write.
 // Every change from the shipped mod is marked "vitals:".
 
 import { View, div, image, svg } from "gpui-kit";
@@ -226,7 +226,7 @@ export default class Agents extends View {
       .gap(4)
       .items_center()
       .tooltip(`${plural(n, one)} running`)
-      .child(svg(`mods/vitals/${icon}.svg`).size(11).flex_none())
+      .child(svg(`mods/devkit-agents/${icon}.svg`).size(11).flex_none())
       .child(String(n));
     return h_flex()
       .pl(25)
@@ -497,7 +497,7 @@ export default class Agents extends View {
                 .text_color(t.dim)
                 .hover((s) => s.text_color(t.foreground))
                 // vitals: the sort menu is this mod's own copy.
-                .on_click(() => openOverlay({ mod: "vitals", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+                .on_click(() => openOverlay({ mod: "devkit-agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
             ),

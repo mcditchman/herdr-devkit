@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/vitals"
+	"github.com/mcditchman/herdr-devkit/internal/vitals"
 )
 
 func TestUpdateRoundTrips(t *testing.T) {

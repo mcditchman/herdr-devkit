@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const command = `"C:/Users/me/go/bin/herdr-app-vitals.exe" hook`
+const command = `"C:/Users/me/go/bin/herdr-devkit.exe" hook`
 
 // existing is a settings file shaped like a real one: other keys around
 // "hooks", another tool's hooks on the same events, a matcher group, and
@@ -183,7 +183,7 @@ func TestInstallTwiceIsTheSame(t *testing.T) {
 }
 
 func TestInstallReplacesAnOldCommand(t *testing.T) {
-	old, _ := Install([]byte(existing), `"C:/old/herdr-app-vitals.exe" hook`)
+	old, _ := Install([]byte(existing), `"C:/old/herdr-devkit.exe" hook`)
 
 	out, err := Install(old, command)
 	if err != nil {
@@ -224,7 +224,7 @@ func TestUninstallRestoresTheOriginal(t *testing.T) {
 func TestUninstallKeepsOtherHooksInASharedGroup(t *testing.T) {
 	shared := `{"hooks":{"Stop":[{"hooks":[
 		{"type":"command","command":"other-tool"},
-		{"type":"command","command":"\"/x/herdr-app-vitals\" hook","async":true}
+		{"type":"command","command":"\"/x/herdr-devkit\" hook","async":true}
 	]}]}}`
 
 	out, err := Uninstall([]byte(shared))
@@ -295,7 +295,7 @@ func TestInstallRefusesACommandItCannotFindAgain(t *testing.T) {
 }
 
 func TestCommand(t *testing.T) {
-	if got := Command(`C:\Users\me\go\bin\herdr-app-vitals.exe`); got != `"C:/Users/me/go/bin/herdr-app-vitals.exe" hook` {
+	if got := Command(`C:\Users\me\go\bin\herdr-devkit.exe`); got != `"C:/Users/me/go/bin/herdr-devkit.exe" hook` {
 		t.Errorf("Command = %s", got)
 	}
 }
@@ -319,5 +319,34 @@ func TestNeighbourCommandsKeepTheirCharacters(t *testing.T) {
 
 	if !strings.Contains(string(back), `"a && b < c > d"`) {
 		t.Errorf("uninstall re-escaped a neighbour's command:\n%s", back)
+	}
+}
+
+func TestInstallReplacesHooksFromTheOldName(t *testing.T) {
+	old := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"\"C:/go/bin/herdr-app-vitals.exe\" hook","async":true}]}],
+		"SessionEnd":[{"hooks":[{"type":"command","command":"\"C:/go/bin/herdr-app-vitals.exe\" hook"}]}]}}`
+
+	out, err := Install([]byte(old), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(out), "herdr-app-vitals") {
+		t.Errorf("hooks under the old name should be replaced: %s", out)
+	}
+
+	for event, entries := range ours(t, out) {
+		if len(entries) != 1 {
+			t.Errorf("%s has %d of our hooks, want 1", event, len(entries))
+		}
+	}
+
+	back, err := Uninstall([]byte(old))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(back), "herdr-app-vitals") {
+		t.Errorf("uninstall should remove hooks under the old name: %s", back)
 	}
 }

@@ -1,7 +1,8 @@
-# herdr-app-vitals
+# herdr-devkit
 
-Agent vitals for the [Herdr app](https://herdr.dev)'s agents sidebar: under each Claude Code agent, its context
-window usage, how many subagents it has running, and how many Monitor watches.
+A [Herdr app](https://herdr.dev) layout for working with Claude Code: Herdr's own window, with an agents sidebar that
+shows each agent's vitals. Under each Claude Code agent: how close its context is to auto-compacting, how many
+subagents it has running, and how many Monitor watches.
 
 ```
 herdr-vitals · fix login          <1m ◌
@@ -10,15 +11,18 @@ herdr-vitals · fix login          <1m ◌
 
 For the terminal version of Herdr (Herdr TUI), see [herdr-vitals](https://github.com/mcditchman/herdr-vitals).
 
-## How it works
+It ships as a Herdr layout (`layouts/herdr-devkit.json` and its `devkit-*` mods) plus a small Go command that installs
+it and runs the Claude Code hooks the vitals come from.
+
+## How the vitals work
 
 Nothing runs in the background. Claude Code's own hooks report what happens, and the Herdr app redraws when they do:
 
-1. Claude Code runs `herdr-app-vitals hook` on its hook events, with the event on stdin. The hooks are `async`, so
+1. Claude Code runs `herdr-devkit hook` on its hook events, with the event on stdin. The hooks are `async`, so
    Claude never waits on them.
 2. The hook updates a small state file for its terminal (`$HC_TERMINAL_ID`), then writes the result to that terminal
    as herdr-core labels with `hc label`. It only writes labels that changed.
-3. The `vitals` mod (Herdr's `agents` mod plus a vitals line) reads the labels from `terminals()`. Herdr redraws mods
+3. The `devkit-agents` mod (Herdr's `agents` mod as two-line cards with a vitals line) reads the labels from `terminals()`. Herdr redraws mods
    when labels change, so the mod never polls or reads files.
 
 | Value | Label | Where it comes from |
@@ -53,8 +57,8 @@ Context windows: 1M for current models; 200k for Haiku 4.5, Sonnet/Opus 4.5 and 
 Requires Go, the Herdr app 0.1.18+ and herdr-core.
 
 ```sh
-go install github.com/mcditchman/herdr-app-vitals/cmd/herdr-app-vitals@latest
-herdr-app-vitals install
+go install github.com/mcditchman/herdr-devkit/cmd/herdr-devkit@latest
+herdr-devkit install
 ```
 
 With the Herdr app open, `install`:
@@ -62,19 +66,20 @@ With the Herdr app open, `install`:
 - adds the hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`), after saving a timestamped backup beside it.
   Other settings and hooks are left exactly as they were, and running it again replaces its own hooks rather than
   adding more;
-- writes the mod to `~/.config/herdr-app/mods/vitals`;
-- clones Herdr's `main` layout as `vitals`, points its agents block at the mod, and shows it. `ctrl-shift-l` switches
-  layouts.
+- writes the layout to `~/.config/herdr-app/layouts/herdr-devkit.json` and its mods to
+  `~/.config/herdr-app/mods/devkit-*`, then shows it. `ctrl-shift-l` switches layouts. It never overwrites a mod folder
+  of the same name that isn't its own;
+- removes what an install under the old name (`herdr-app-vitals`) left: its hooks, mod, layout and state.
 
-Restart Claude Code sessions to pick up the hooks. If you use your own layout, set its agents block's content to
-`{ "mod": "vitals" }` instead.
+Restart Claude Code sessions to pick up the hooks. To keep your own layout instead, set its agents block's content to
+`{ "mod": "devkit-agents" }`.
 
-`herdr-app-vitals uninstall` removes the hooks, the layout and the mod; your settings come back byte for byte.
+`herdr-devkit uninstall` removes the hooks, the layout and its mods; your settings come back byte for byte.
 
 ## Debugging
 
-- Hook errors go to `errors.log` in the user cache folder (`%LOCALAPPDATA%\herdr-app-vitals` on Windows,
-  `~/Library/Caches/herdr-app-vitals` on macOS, `~/.cache/herdr-app-vitals` on Linux).
+- Hook errors go to `errors.log` in the user cache folder (`%LOCALAPPDATA%\herdr-devkit` on Windows,
+  `~/Library/Caches/herdr-devkit` on macOS, `~/.cache/herdr-devkit` on Linux).
 - Create a `capture` folder there to save every hook input (`<event>.jsonl`) and a `trace.log` of the state after
   each event. Delete it to stop.
 - `hc get <terminal> --json` shows a terminal's labels.
@@ -84,8 +89,8 @@ Restart Claude Code sessions to pick up the hooks. If you use your own layout, s
 ```sh
 go test ./...                          # the hook: events, transcript, state, settings, install
 npm test                               # the mod's label reading (node --test)
-herdr-app check mods/vitals            # loads and renders the mod
+herdr-app check mods/devkit-agents     # loads and renders a mod
 ```
 
-`mods/vitals/main.js` is Herdr's shipped `agents` mod (herdr-app 0.1.18) with every change marked `vitals:`, so it can
+`mods/devkit-agents/main.js` is Herdr's shipped `agents` mod (herdr-app 0.1.18) with every change marked `vitals:`, so it can
 be rebased on a newer one.

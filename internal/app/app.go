@@ -1,9 +1,8 @@
-// Package app installs the vitals mod and layout into the Herdr app's home
-// folder (~/.config/herdr-app, see its AGENTS.md).
+// Package app installs herdr-devkit's layout and mods into the Herdr app's
+// home folder (~/.config/herdr-app, see its AGENTS.md), and takes them out.
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,19 +10,22 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 const (
-	// ModName is the mod's folder under mods/ and the name layouts use.
-	ModName = "vitals"
-	// LayoutName is the layout cloned from Herdr's main with its agents
-	// block showing this mod.
-	LayoutName = "vitals"
-	// shippedAgents is the mod the main layout's agents block shows.
-	shippedAgents = "agents"
-	// modTitle identifies a mods/vitals folder as this tool's.
-	modTitle = "Agents (vitals)"
+	// LayoutName is the shipped layout: layouts/herdr-devkit.json.
+	LayoutName = "herdr-devkit"
+	// ownerSuffix ends the title in every herdr-devkit mod's mod.json; it is
+	// how a mods/<name> folder is known to be this tool's.
+	ownerSuffix = "(herdr-devkit)"
 )
+
+// legacy is what installs under the old name (herdr-app-vitals) left behind.
+var legacy = struct {
+	mod, modTitle, layout string
+}{mod: "vitals", modTitle: "Agents (vitals)", layout: "vitals"}
 
 // Home is the Herdr app's home folder: $HERDR_APP_HOME, else
 // $XDG_CONFIG_HOME/herdr-app, else ~/.config/herdr-app, on every OS.
@@ -44,132 +46,180 @@ func Home(getenv func(string) string) (string, error) {
 	return filepath.Join(home, ".config", "herdr-app"), nil
 }
 
-// WriteMod copies the mod folder src (its files at its root) into
-// home/mods/vitals, replacing what an earlier install wrote. A mods/vitals
-// that is not this tool's is refused rather than overwritten.
-func WriteMod(home string, src fs.FS) error {
-	dir := filepath.Join(home, "mods", ModName)
+// LayoutPath is the shipped layout's file in home.
+func LayoutPath(home string) string {
+	return filepath.Join(home, "layouts", LayoutName+".json")
+}
 
-	if !IsOurMod(home) {
-		if _, err := os.Stat(dir); err == nil {
-			return fmt.Errorf("%s exists and is not herdr-app-vitals' mod; move it aside first", dir)
+// Mods lists the mods in files (a tree with mods/<name>/ at its root).
+func Mods(files fs.FS) ([]string, error) {
+	entries, err := fs.ReadDir(files, "mods")
+	if err != nil {
+		return nil, err
+	}
+
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
 		}
 	}
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	return names, nil
+}
+
+// Install copies every file under layouts/ and mods/ in files into home,
+// replacing what an earlier install wrote. Before writing anything it refuses
+// when a mod folder of the same name exists and is not this tool's.
+func Install(home string, files fs.FS) error {
+	mods, err := Mods(files)
+	if err != nil {
 		return err
 	}
 
-	return fs.WalkDir(src, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+	for _, name := range mods {
+		dir := filepath.Join(home, "mods", name)
+		if _, err := os.Stat(dir); err == nil && !IsOurMod(home, name) {
+			return fmt.Errorf("%s exists and is not herdr-devkit's; move it aside first", dir)
 		}
+	}
 
-		data, err := fs.ReadFile(src, p)
+	for _, root := range []string{"layouts", "mods"} {
+		err := fs.WalkDir(files, root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+
+			data, err := fs.ReadFile(files, p)
+			if err != nil {
+				return err
+			}
+
+			dest := filepath.Join(home, filepath.FromSlash(path.Clean(p)))
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return err
+			}
+
+			return os.WriteFile(dest, data, 0o644)
+		})
 		if err != nil {
 			return err
 		}
+	}
 
-		return os.WriteFile(filepath.Join(dir, filepath.FromSlash(path.Clean(p))), data, 0o644)
-	})
+	return nil
 }
 
-// IsOurMod reports whether home/mods/vitals is this tool's mod.
-func IsOurMod(home string) bool {
-	data, err := os.ReadFile(filepath.Join(home, "mods", ModName, "mod.json"))
+// IsOurMod reports whether home/mods/name is one of this tool's mods.
+func IsOurMod(home, name string) bool {
+	return strings.HasSuffix(modTitle(home, name), ownerSuffix)
+}
+
+func modTitle(home, name string) string {
+	data, err := os.ReadFile(filepath.Join(home, "mods", name, "mod.json"))
 	if err != nil {
-		return false
+		return ""
 	}
 
 	var meta struct {
 		Title string `json:"title"`
 	}
-
-	return json.Unmarshal(data, &meta) == nil && meta.Title == modTitle
-}
-
-// RemoveMod deletes home/mods/vitals if it is this tool's.
-func RemoveMod(home string) error {
-	if !IsOurMod(home) {
-		return nil
+	if json.Unmarshal(data, &meta) != nil {
+		return ""
 	}
 
-	return os.RemoveAll(filepath.Join(home, "mods", ModName))
+	return meta.Title
 }
 
-// LayoutPath is the vitals layout's file.
-func LayoutPath(home string) string {
-	return filepath.Join(home, "layouts", LayoutName+".json")
+// Remove deletes the layout and every mod in files from home, leaving any
+// mod folder that is not this tool's.
+func Remove(home string, files fs.FS) error {
+	mods, err := Mods(files)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range mods {
+		if IsOurMod(home, name) {
+			if err := os.RemoveAll(filepath.Join(home, "mods", name)); err != nil {
+				return err
+			}
+		}
+	}
+
+	if err := os.Remove(LayoutPath(home)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return nil
 }
 
-// PointAtVitals returns layout with every block showing the shipped agents
-// mod showing this one instead, and how many it changed.
-func PointAtVitals(layout []byte) ([]byte, int, error) {
+// RemoveLegacy deletes what an install under the old name left: the vitals
+// mod (known by its title) and the vitals layout (known by showing that mod).
+// It reports what it removed.
+func RemoveLegacy(home string) ([]string, error) {
+	var removed []string
+
+	if modTitle(home, legacy.mod) == legacy.modTitle {
+		dir := filepath.Join(home, "mods", legacy.mod)
+		if err := os.RemoveAll(dir); err != nil {
+			return removed, err
+		}
+
+		removed = append(removed, dir)
+	}
+
+	layout := filepath.Join(home, "layouts", legacy.layout+".json")
+	if data, err := os.ReadFile(layout); err == nil {
+		if shown, err := ModsShown(data); err == nil && slices.Contains(shown, legacy.mod) {
+			if err := os.Remove(layout); err != nil {
+				return removed, err
+			}
+
+			removed = append(removed, layout)
+		}
+	}
+
+	return removed, nil
+}
+
+// ModsShown lists, sorted, every mod a layout's blocks show.
+func ModsShown(layout []byte) ([]string, error) {
 	var root any
 	if err := json.Unmarshal(layout, &root); err != nil {
-		return nil, 0, fmt.Errorf("layout: %w", err)
+		return nil, err
 	}
 
-	changed := repoint(root)
+	seen := map[string]bool{}
 
-	var out bytes.Buffer
+	var walk func(any)
+	walk = func(node any) {
+		switch n := node.(type) {
+		case map[string]any:
+			if content, ok := n["content"].(map[string]any); ok {
+				if mod, ok := content["mod"].(string); ok {
+					seen[mod] = true
+				}
+			}
 
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-
-	if err := enc.Encode(root); err != nil {
-		return nil, 0, err
-	}
-
-	return out.Bytes(), changed, nil
-}
-
-// repoint walks a layout tree: wherever a "content" object names the agents
-// mod, it names this one.
-func repoint(node any) int {
-	changed := 0
-
-	switch n := node.(type) {
-	case map[string]any:
-		if content, ok := n["content"].(map[string]any); ok && content["mod"] == shippedAgents {
-			content["mod"] = ModName
-			changed++
-		}
-
-		for _, child := range n {
-			changed += repoint(child)
-		}
-	case []any:
-		for _, child := range n {
-			changed += repoint(child)
+			for _, child := range n {
+				walk(child)
+			}
+		case []any:
+			for _, child := range n {
+				walk(child)
+			}
 		}
 	}
 
-	return changed
-}
+	walk(root)
 
-// PatchLayout repoints the vitals layout file in place.
-func PatchLayout(home string) error {
-	p := LayoutPath(home)
-
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return err
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
 	}
 
-	out, changed, err := PointAtVitals(data)
-	if err != nil {
-		return err
-	}
+	slices.Sort(names)
 
-	if changed == 0 {
-		if bytes.Contains(data, []byte(`"`+ModName+`"`)) {
-			return nil // already done
-		}
-
-		return errors.New("the vitals layout has no agents block to show the mod in")
-	}
-
-	return os.WriteFile(p, out, 0o644)
+	return names, nil
 }

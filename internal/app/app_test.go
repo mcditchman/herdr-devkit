@@ -1,10 +1,9 @@
 package app
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 	"testing/fstest"
 )
@@ -28,142 +27,127 @@ func TestHome(t *testing.T) {
 	}
 }
 
-var mod = fstest.MapFS{
-	"main.js":  {Data: []byte("export default 1")},
-	"mod.json": {Data: []byte(`{ "place": "none", "title": "Agents (vitals)" }`)},
-	"icon.svg": {Data: []byte("<svg/>")},
+var files = fstest.MapFS{
+	"layouts/herdr-devkit.json":    {Data: []byte(`{"id":"root","type":"block","content":{"mod":"devkit-agents"}}`)},
+	"mods/devkit-agents/main.js":   {Data: []byte("export default 1")},
+	"mods/devkit-agents/mod.json":  {Data: []byte(`{ "place": "none", "title": "Agents (herdr-devkit)" }`)},
+	"mods/devkit-agents/icon.svg":  {Data: []byte("<svg/>")},
+	"mods/devkit-changes/main.js":  {Data: []byte("export default 2")},
+	"mods/devkit-changes/mod.json": {Data: []byte(`{ "place": "none", "title": "Changes (herdr-devkit)" }`)},
 }
 
-func TestWriteModAndRemoveIt(t *testing.T) {
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func TestInstallAndRemove(t *testing.T) {
 	home := t.TempDir()
 
-	if err := WriteMod(home, mod); err != nil {
+	if err := Install(home, files); err != nil {
 		t.Fatal(err)
 	}
 
-	for name := range mod {
-		if _, err := os.Stat(filepath.Join(home, "mods", "vitals", name)); err != nil {
-			t.Errorf("%s not written: %v", name, err)
+	for name := range files {
+		if !exists(filepath.Join(home, filepath.FromSlash(name))) {
+			t.Errorf("%s not written", name)
 		}
 	}
 
-	if !IsOurMod(home) {
-		t.Error("the written mod should be recognized as ours")
+	for _, mod := range []string{"devkit-agents", "devkit-changes"} {
+		if !IsOurMod(home, mod) {
+			t.Errorf("%s should be recognized as ours", mod)
+		}
 	}
 
-	// A second install replaces the files.
-	if err := WriteMod(home, mod); err != nil {
+	if err := Install(home, files); err != nil {
 		t.Errorf("reinstall: %v", err)
 	}
 
-	if err := RemoveMod(home); err != nil {
+	if err := Remove(home, files); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat(filepath.Join(home, "mods", "vitals")); !os.IsNotExist(err) {
-		t.Error("the mod should be removed")
+	for _, p := range []string{"mods/devkit-agents", "mods/devkit-changes", "layouts/herdr-devkit.json"} {
+		if exists(filepath.Join(home, p)) {
+			t.Errorf("%s should be removed", p)
+		}
+	}
+
+	if err := Remove(home, files); err != nil {
+		t.Errorf("removing twice: %v", err)
 	}
 }
 
 func TestSomeoneElsesModIsLeftAlone(t *testing.T) {
 	home := t.TempDir()
-	dir := filepath.Join(home, "mods", "vitals")
+	dir := filepath.Join(home, "mods", "devkit-agents")
 	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "mod.json"), []byte(`{"title":"My vitals"}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "mod.json"), []byte(`{"title":"Someone's agents"}`), 0o644)
 
-	if err := WriteMod(home, mod); err == nil {
-		t.Error("another mod named vitals should not be overwritten")
+	if err := Install(home, files); err == nil {
+		t.Error("another mod with the same name should not be overwritten")
 	}
 
-	if err := RemoveMod(home); err != nil {
+	if exists(LayoutPath(home)) {
+		t.Error("a refused install should write nothing")
+	}
+
+	if err := Remove(home, files); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat(filepath.Join(dir, "mod.json")); err != nil {
-		t.Error("another mod named vitals should not be removed")
+	if !exists(filepath.Join(dir, "mod.json")) {
+		t.Error("another mod with the same name should not be removed")
 	}
 }
 
-const mainLayout = `{
-  "id": "root", "type": "row",
-  "children": [
-    { "id": "sidebar", "type": "column", "size": { "px": 240 },
-      "children": [
-        { "id": "spaces", "type": "block", "content": { "mod": "spaces" } },
-        { "id": "agents", "type": "block", "content": { "mod": "agents", "props": { "x": "<&>" } } } ] },
-    { "id": "main", "type": "block", "content": { "tab": "active" } }
-  ]
-}`
+func TestRemoveLegacy(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, "mods", "vitals"), 0o755)
+	os.WriteFile(filepath.Join(home, "mods", "vitals", "mod.json"), []byte(`{ "place": "none", "title": "Agents (vitals)" }`), 0o644)
+	os.MkdirAll(filepath.Join(home, "layouts"), 0o755)
+	os.WriteFile(filepath.Join(home, "layouts", "vitals.json"), []byte(`{"children":[{"content":{"mod":"vitals"}}]}`), 0o644)
 
-func TestPointAtVitals(t *testing.T) {
-	out, changed, err := PointAtVitals([]byte(mainLayout))
+	removed, err := RemoveLegacy(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if changed != 1 {
-		t.Errorf("changed = %d, want 1", changed)
+	if len(removed) != 2 || exists(filepath.Join(home, "mods", "vitals")) || exists(filepath.Join(home, "layouts", "vitals.json")) {
+		t.Errorf("removed %v, want the old mod and layout gone", removed)
 	}
+}
 
-	var layout struct {
-		Children []struct {
-			Children []struct {
-				Content map[string]any `json:"content"`
-			} `json:"children"`
-		} `json:"children"`
-	}
-	if err := json.Unmarshal(out, &layout); err != nil {
+func TestRemoveLegacyLeavesLookalikes(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, "mods", "vitals"), 0o755)
+	os.WriteFile(filepath.Join(home, "mods", "vitals", "mod.json"), []byte(`{"title":"Someone's vitals"}`), 0o644)
+	os.MkdirAll(filepath.Join(home, "layouts"), 0o755)
+	os.WriteFile(filepath.Join(home, "layouts", "vitals.json"), []byte(`{"content":{"mod":"agents"}}`), 0o644)
+
+	removed, err := RemoveLegacy(home)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	sidebar := layout.Children[0].Children
-	if sidebar[0].Content["mod"] != "spaces" || sidebar[1].Content["mod"] != "vitals" {
-		t.Errorf("sidebar = %v, want spaces then vitals", sidebar)
-	}
-
-	if !strings.Contains(string(out), `"<&>"`) {
-		t.Error("props should be written back unescaped")
+	if len(removed) != 0 {
+		t.Errorf("removed %v, want nothing that isn't ours", removed)
 	}
 }
 
-func TestPatchLayout(t *testing.T) {
-	home := t.TempDir()
-	os.MkdirAll(filepath.Join(home, "layouts"), 0o755)
-	os.WriteFile(LayoutPath(home), []byte(mainLayout), 0o644)
-
-	if err := PatchLayout(home); err != nil {
+func TestModsShown(t *testing.T) {
+	got, err := ModsShown([]byte(`{"content":{"mod":"tabs"},"children":[{"content":{"mod":"devkit-agents","props":{"x":1}}},
+		{"children":[{"content":{"tab":"active"}},{"content":{"mod":"tabs"}}]}]}`))
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	// A second patch finds it done.
-	if err := PatchLayout(home); err != nil {
-		t.Errorf("second patch: %v", err)
+	if want := []string{"devkit-agents", "tabs"}; !slices.Equal(got, want) {
+		t.Errorf("ModsShown = %v, want %v", got, want)
 	}
 
-	data, _ := os.ReadFile(LayoutPath(home))
-	if strings.Contains(string(data), `"agents"`+"\n") || !strings.Contains(string(data), `"mod": "vitals"`) {
-		t.Errorf("layout not repointed:\n%s", data)
-	}
-}
-
-func TestPatchLayoutWithoutAgentsBlock(t *testing.T) {
-	home := t.TempDir()
-	os.MkdirAll(filepath.Join(home, "layouts"), 0o755)
-	os.WriteFile(LayoutPath(home), []byte(`{"id":"root","type":"block","content":{"tab":"active"}}`), 0o644)
-
-	if err := PatchLayout(home); err == nil {
-		t.Error("a layout with no agents block should be reported")
-	}
-}
-
-func TestPatchLayoutMissing(t *testing.T) {
-	if err := PatchLayout(t.TempDir()); err == nil {
-		t.Error("a missing layout should fail")
-	}
-}
-
-func TestPointAtVitalsRejectsBadJSON(t *testing.T) {
-	if _, _, err := PointAtVitals([]byte("{")); err == nil {
+	if _, err := ModsShown([]byte("{")); err == nil {
 		t.Error("bad JSON should fail")
 	}
 }

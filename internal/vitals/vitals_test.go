@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/compact"
-	"github.com/mcditchman/herdr-app-vitals/internal/window"
+	"github.com/mcditchman/herdr-devkit/internal/compact"
+	"github.com/mcditchman/herdr-devkit/internal/window"
 )
 
 var t0 = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)

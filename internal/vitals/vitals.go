@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mcditchman/herdr-app-vitals/internal/compact"
-	"github.com/mcditchman/herdr-app-vitals/internal/transcript"
-	"github.com/mcditchman/herdr-app-vitals/internal/window"
+	"github.com/mcditchman/herdr-devkit/internal/compact"
+	"github.com/mcditchman/herdr-devkit/internal/transcript"
+	"github.com/mcditchman/herdr-devkit/internal/window"
 )
 
 // State is what one terminal's hooks know between invocations.

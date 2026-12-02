@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countMonitors, readVitals, ctxLevel, shortTokens, ctxTooltip, plural } from "../mods/vitals/vitals.js";
+import { countMonitors, readVitals, ctxLevel, shortTokens, ctxTooltip, plural } from "../mods/devkit-agents/vitals.js";
 
 const now = 1_800_000_000_000;
 
