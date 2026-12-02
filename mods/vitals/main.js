@@ -215,39 +215,35 @@ export default class Agents extends View {
       .child(this.status(t, { status: st }, compact));
   }
 
-  // vitals: context bar and percent, then subagent and monitor counts, lined
-  // up under the agent's name (past its 16px icon and 9px gap).
-  vitalsRow(t, a, v) {
-    const BAR = 44;
+  // vitals: the second line of an agent's card: context bar and percent, then
+  // subagent and monitor counts, lined up under the agent's name (past its
+  // 16px icon and 9px gap). The card around it takes clicks and hover.
+  vitalsLine(t, a, v) {
+    const BAR = 56;
     const color = { ok: t.accent, warn: t.ansi3, high: t.blocked }[v.ctx ? ctxLevel(v.ctx.pct) : "ok"];
     const count = (id, icon, n, one) => h_flex()
       .id(`vit-${id}-${a.address}`)
-      .gap(3)
+      .gap(4)
       .items_center()
       .tooltip(`${plural(n, one)} running`)
       .child(svg(`mods/vitals/${icon}.svg`).size(11).flex_none())
       .child(String(n));
     return h_flex()
-      .id(`vit-${a.address}`)
-      .pl(33)
-      .pr(8)
-      .h(18)
-      .mt(-5)
+      .pl(25)
+      .h(16)
       .flex_none()
-      .gap(10)
+      .gap(12)
       .items_center()
       .text_size(11)
-      .text_color(t.dim)
-      .cursor_pointer()
-      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .text_color(t.muted)
       .when(Boolean(v.ctx), (el) => el.child(h_flex()
         .id(`vit-ctx-${a.address}`)
-        .gap(5)
+        .gap(6)
         .items_center()
         .tooltip(ctxTooltip(v.ctx))
-        .child(div().w(BAR).h(4).flex_none().rounded(2).bg(t.border)
-          .child(div().h_full().w((BAR * v.ctx.pct) / 100).rounded(2).bg(color)))
-        .child(div().text_color(v.ctx.pct >= 60 ? color : t.dim).child(`${v.ctx.pct}%`))))
+        .child(div().w(BAR).h(5).flex_none().rounded(3).bg(t.input)
+          .child(div().h_full().w((BAR * v.ctx.pct) / 100).rounded(3).bg(color)))
+        .child(div().text_color(v.ctx.pct >= 60 ? color : t.muted).child(`${v.ctx.pct}%`))))
       .when(v.subagents > 0, (el) => el.child(count("sub", "subagents", v.subagents, "subagent")))
       .when(v.monitors > 0, (el) => el.child(count("mon", "monitor", v.monitors, "monitor")));
   }
@@ -297,12 +293,11 @@ export default class Agents extends View {
 
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
-      const r = row(a, i, subs);
-      // vitals: the line goes right under its agent, folded or not.
+      // vitals: the row is a card whose second line is the vitals.
       const v = collapsed ? null : readVitals(labelsOf.get(a.address), now);
-      const head = v ? [r, this.vitalsRow(t, a, v)] : [r];
-      if (this.folded.has(a.address)) return head;
-      return [...head, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      const r = row(a, i, subs, v);
+      if (this.folded.has(a.address)) return [r];
+      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -350,7 +345,7 @@ export default class Agents extends View {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
 
-    const row = (a, i, subs = []) => {
+    const row = (a, i, subs = [], v = null) => {
       const pic = icon(a.program, 16, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
@@ -395,23 +390,14 @@ export default class Agents extends View {
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
       const name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
-      return h_flex()
-        .id(`ag-${a.address}`)
-        .px(8)
-        .h(30)
+      // vitals: the name line, inside a card that takes the highlight, hover
+      // and click for it and the vitals line under it. Without vitals the card
+      // is the shipped 30px row.
+      const top = h_flex()
+        .h(26)
         .flex_none()
-        .rounded(8)
         .items_center()
         .gap(9)
-        .when(a.focused, (el) => el.bg(t.selected))
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_hover((on, cx) => {
-          if (on) this.hovered = a.address;
-          else if (this.hovered === a.address) this.hovered = null;
-          cx.notify();
-        })
-        .on_click(() => run("pane.focus", { pane: a.pane }))
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
@@ -426,6 +412,23 @@ export default class Agents extends View {
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
+      return v_flex()
+        .id(`ag-${a.address}`)
+        .px(8)
+        .py(2)
+        .flex_none()
+        .rounded(8)
+        .when(a.focused, (el) => el.bg(t.selected))
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_hover((on, cx) => {
+          if (on) this.hovered = a.address;
+          else if (this.hovered === a.address) this.hovered = null;
+          cx.notify();
+        })
+        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .child(top)
+        .when(Boolean(v), (el) => el.pb(6).child(this.vitalsLine(t, a, v)));
     };
 
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
