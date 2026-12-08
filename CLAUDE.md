@@ -54,6 +54,9 @@ them. `herdr-app check` warns about a stranded `cx.timer.every`: the shipped `ag
 - Claude's own helper agents fire `SubagentStop` with `agent_type: ""` and no start.
 - Agent launches answer `status: "async_launched"` with `agentId`; the completion notification's task id is that agent id.
 - On Windows, a lock file being deleted answers "access denied" to a create, not "exists": treat it as held.
+- Claude moves into a worktree (EnterWorktree, `cd`) inside its own process: the herdr-core terminal's `cwd` and its
+  foreground process's `cwd` stay where Claude started. Only the hook payload's `cwd` (and the transcript) follow it,
+  which is why the hooks publish `vitals.folder`.
 
 ## Debugging
 

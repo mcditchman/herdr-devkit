@@ -44,6 +44,7 @@ func deps(t *testing.T, f *fake, tail string) Deps {
 		Now:   func() time.Time { return time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC) },
 		Tail:  func(string) []byte { return []byte(tail) },
 		Limit: func(string, string) compact.Limit { return compact.Limit{Window: 1_000_000} },
+		Root:  func(dir string) string { return dir },
 	}
 }
 
@@ -174,7 +175,7 @@ func TestRunAsksForTheLimitInClaudesFolder(t *testing.T) {
 		t.Errorf("Limit(%q, %q), want claude-opus-5-5 in /repo", model, cwd)
 	}
 
-	want := []string{"vitals.compact=500000", "vitals.ctx=50", "vitals.tokens=250000", "vitals.window=1000000"}
+	want := []string{"vitals.compact=500000", "vitals.ctx=50", "vitals.folder=/repo", "vitals.tokens=250000", "vitals.window=1000000"}
 	if !slices.Equal(f.writes[0], want) {
 		t.Errorf("writes = %v, want %v", f.writes[0], want)
 	}

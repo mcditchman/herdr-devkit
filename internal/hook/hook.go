@@ -27,6 +27,8 @@ type Deps struct {
 	// Limit says where a model's context stops, given the folder Claude Code
 	// works in (its project settings).
 	Limit func(model, cwd string) compact.Limit
+	// Root is the top of the git checkout a folder is in.
+	Root func(dir string) string
 	// Trace, when set, sees each event and the state it left.
 	Trace func(e vitals.Event, s vitals.State)
 }
@@ -63,7 +65,10 @@ func Run(input []byte, terminal string, d Deps) error {
 			d.Trace(event, *s)
 		}
 
-		want := vitals.Labels(*s, func(model string) compact.Limit { return d.Limit(model, event.Cwd) })
+		want := vitals.Labels(*s, vitals.Lookup{
+			Limit: func(model string) compact.Limit { return d.Limit(model, s.Cwd) },
+			Root:  d.Root,
+		})
 
 		changes := vitals.Changes(s.Published, want)
 		if len(changes) == 0 {

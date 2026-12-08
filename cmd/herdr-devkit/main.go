@@ -21,6 +21,7 @@ import (
 
 	herdrdevkit "github.com/mcditchman/herdr-devkit"
 	"github.com/mcditchman/herdr-devkit/internal/app"
+	"github.com/mcditchman/herdr-devkit/internal/checkout"
 	"github.com/mcditchman/herdr-devkit/internal/compact"
 	"github.com/mcditchman/herdr-devkit/internal/hc"
 	"github.com/mcditchman/herdr-devkit/internal/hook"
@@ -112,6 +113,7 @@ func runHook(stdin io.Reader) {
 		Now:   time.Now,
 		Tail:  hook.ReadTail,
 		Limit: limit,
+		Root:  checkout.Root,
 	}
 	if capture != "" {
 		deps.Trace = func(e vitals.Event, s vitals.State) { hook.Trace(capture, terminal, e, s) }

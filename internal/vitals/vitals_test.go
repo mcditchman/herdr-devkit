@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,9 @@ var t0 = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 
 // noCompaction is a session that never compacts: the bar fills to the window.
 func noCompaction(model string) compact.Limit { return compact.Limit{Window: window.For(model)} }
+
+// plain looks things up as a session that never compacts, outside any checkout.
+var plain = Lookup{Limit: noCompaction, Root: func(dir string) string { return dir }}
 
 const (
 	session  = "11111111-2222-3333-4444-555555555555"
@@ -93,7 +97,7 @@ func TestContextFromTranscript(t *testing.T) {
 	var s State
 	apply(&s, t0, tailOf(usageLine("claude-opus-5-5", 420_000)), ev(PostToolBatch))
 
-	got := Labels(s, noCompaction)
+	got := Labels(s, plain)
 	want := map[string]string{LabelContext: "42", LabelTokens: "420000", LabelWindow: "1000000"}
 	if !maps.Equal(got, want) {
 		t.Errorf("Labels = %v, want %v", got, want)
@@ -104,7 +108,7 @@ func TestContextUsesTheModelsWindow(t *testing.T) {
 	var s State
 	apply(&s, t0, tailOf(usageLine("claude-sonnet-4-5-20250929", 100_000)), ev(Stop))
 
-	if got := Labels(s, noCompaction)[LabelContext]; got != "50" {
+	if got := Labels(s, plain)[LabelContext]; got != "50" {
 		t.Errorf("ctx = %q, want 50 (200k window)", got)
 	}
 }
@@ -131,7 +135,7 @@ func TestCompactionKeepsTheModel(t *testing.T) {
 		t.Errorf("context = %+v, want 20000 tokens of claude-sonnet-4-5", s.Context)
 	}
 
-	if got := Labels(s, noCompaction)[LabelContext]; got != "10" {
+	if got := Labels(s, plain)[LabelContext]; got != "10" {
 		t.Errorf("ctx = %q, want 10 (200k window)", got)
 	}
 }
@@ -145,7 +149,7 @@ func TestResumeTakesContextTokens(t *testing.T) {
 
 	apply(&s, t0, noTail, e)
 
-	if got := Labels(s, noCompaction)[LabelContext]; got != "30" {
+	if got := Labels(s, plain)[LabelContext]; got != "30" {
 		t.Errorf("ctx = %q, want 30", got)
 	}
 }
@@ -164,19 +168,19 @@ func TestSubagentsCountStartsAndStops(t *testing.T) {
 	var s State
 	apply(&s, t0, noTail, subagent(SubagentStart, "a1"), subagent(SubagentStart, "a2"))
 
-	if got := Labels(s, noCompaction)[LabelSubagents]; got != "2" {
+	if got := Labels(s, plain)[LabelSubagents]; got != "2" {
 		t.Errorf("subagents = %q, want 2", got)
 	}
 
 	apply(&s, t0, noTail, subagent(SubagentStop, "a1"))
 
-	if got := Labels(s, noCompaction)[LabelSubagents]; got != "1" {
+	if got := Labels(s, plain)[LabelSubagents]; got != "1" {
 		t.Errorf("subagents = %q, want 1", got)
 	}
 
 	apply(&s, t0, noTail, subagent(SubagentStop, "a2"))
 
-	if _, ok := Labels(s, noCompaction)[LabelSubagents]; ok {
+	if _, ok := Labels(s, plain)[LabelSubagents]; ok {
 		t.Error("no subagents should mean no label")
 	}
 }
@@ -222,7 +226,7 @@ func TestMonitorRunsUntilItsDeadline(t *testing.T) {
 	apply(&s, t0, noTail, monitorStart("toolu_m1", "bm1", 600_000, false))
 
 	deadline := t0.Add(10 * time.Minute).UnixMilli()
-	if got, want := Labels(s, noCompaction)[LabelMonitors], strconv.FormatInt(deadline, 10); got != want {
+	if got, want := Labels(s, plain)[LabelMonitors], strconv.FormatInt(deadline, 10); got != want {
 		t.Errorf("monitors = %q, want %q", got, want)
 	}
 
@@ -481,15 +485,15 @@ func TestSessionStartCompactKeepsCounts(t *testing.T) {
 func TestSessionEndClearsEverything(t *testing.T) {
 	var s State
 	apply(&s, t0, tailOf(usageLine("claude-opus-5-5", 100_000)), subagent(SubagentStart, "a1"), ev(Stop))
-	s.Published = Labels(s, noCompaction)
+	s.Published = Labels(s, plain)
 
 	apply(&s, t0, noTail, ev(SessionEnd))
 
-	if len(Labels(s, noCompaction)) != 0 {
-		t.Errorf("labels = %v, want none", Labels(s, noCompaction))
+	if len(Labels(s, plain)) != 0 {
+		t.Errorf("labels = %v, want none", Labels(s, plain))
 	}
 
-	changes := Changes(s.Published, Labels(s, noCompaction))
+	changes := Changes(s.Published, Labels(s, plain))
 	for _, k := range []string{LabelContext, LabelTokens, LabelWindow, LabelSubagents} {
 		if v, ok := changes[k]; !ok || v != "" {
 			t.Errorf("change for %s = %q, %v; want cleared", k, v, ok)
@@ -504,7 +508,7 @@ func TestMonitorsLabelListsSortedDeadlines(t *testing.T) {
 		"c": {TaskID: "c", Deadline: 100},
 	}}
 
-	if got := Labels(s, noCompaction)[LabelMonitors]; got != "0,100,300" {
+	if got := Labels(s, plain)[LabelMonitors]; got != "0,100,300" {
 		t.Errorf("monitors = %q, want 0,100,300", got)
 	}
 }
@@ -803,7 +807,7 @@ func TestContextIsAShareOfTheCompactionPoint(t *testing.T) {
 
 	limit := func(string) compact.Limit { return compact.Limit{Window: 1_000_000, CompactAt: 367_000} }
 
-	got := Labels(s, limit)
+	got := Labels(s, Lookup{Limit: limit, Root: plain.Root})
 	want := map[string]string{LabelContext: "50", LabelTokens: "183500", LabelWindow: "1000000", LabelCompact: "367000"}
 	if !maps.Equal(got, want) {
 		t.Errorf("Labels = %v, want %v", got, want)
@@ -815,9 +819,69 @@ func TestLabelsAskForTheSessionsModel(t *testing.T) {
 	apply(&s, t0, tailOf(usageLine("claude-sonnet-4-5", 1_000)), ev(Stop))
 
 	var asked string
-	Labels(s, func(model string) compact.Limit { asked = model; return compact.Limit{Window: 200_000} })
+	Labels(s, Lookup{Limit: func(model string) compact.Limit { asked = model; return compact.Limit{Window: 200_000} }, Root: plain.Root})
 
 	if asked != "claude-sonnet-4-5" {
 		t.Errorf("asked for %q, want claude-sonnet-4-5", asked)
+	}
+}
+
+func TestFolderIsTheMainThreadsCheckout(t *testing.T) {
+	var s State
+	start := ev(SessionStart)
+	start.Cwd = "/repo/.claude/worktrees/w1/src"
+	apply(&s, t0, noTail, start)
+
+	// A subagent working elsewhere doesn't move the session.
+	inside := subagent(SubagentStart, "a1")
+	inside.Cwd = "/elsewhere"
+	tool := ev(PostToolBatch)
+	tool.AgentID, tool.Cwd = "a1", "/elsewhere/too"
+	apply(&s, t0, noTail, inside, tool)
+
+	root := func(dir string) string {
+		if strings.HasPrefix(dir, "/repo/.claude/worktrees/w1") {
+			return "/repo/.claude/worktrees/w1"
+		}
+		return dir
+	}
+
+	got := Labels(s, Lookup{Limit: noCompaction, Root: root})
+	if got[LabelFolder] != "/repo/.claude/worktrees/w1" {
+		t.Errorf("folder = %q, want the worktree's root", got[LabelFolder])
+	}
+
+	// The main thread moving on moves it.
+	next := ev(PostToolBatch)
+	next.Cwd = "/other"
+	apply(&s, t0, noTail, next)
+
+	if got := Labels(s, Lookup{Limit: noCompaction, Root: root})[LabelFolder]; got != "/other" {
+		t.Errorf("folder = %q, want /other", got)
+	}
+}
+
+func TestNoFolderBeforeAnEventSaysOne(t *testing.T) {
+	var s State
+	apply(&s, t0, noTail, ev(PostToolBatch))
+
+	if _, ok := Labels(s, plain)[LabelFolder]; ok {
+		t.Error("an event without cwd should publish no folder")
+	}
+
+	s.Cwd = "/x"
+	if _, ok := Labels(s, Lookup{Limit: noCompaction, Root: func(string) string { return "" }})[LabelFolder]; ok {
+		t.Error("a folder the root lookup can't place should publish nothing")
+	}
+}
+
+func TestSessionEndClearsTheFolder(t *testing.T) {
+	var s State
+	start := ev(SessionStart)
+	start.Cwd = "/repo"
+	apply(&s, t0, noTail, start, ev(SessionEnd))
+
+	if _, ok := Labels(s, plain)[LabelFolder]; ok {
+		t.Error("an ended session should publish no folder")
 	}
 }

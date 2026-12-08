@@ -25,6 +25,10 @@ import (
 type State struct {
 	SessionID string `json:"session_id,omitempty"`
 
+	// Cwd is the folder the main thread last worked in. Claude moves into a
+	// worktree inside its own process, so the terminal's folder doesn't follow.
+	Cwd string `json:"cwd,omitempty"`
+
 	HasContext bool               `json:"has_context,omitempty"`
 	Context    transcript.Context `json:"context"`
 
@@ -99,6 +103,12 @@ func Apply(s *State, e Event, now time.Time, tail Tail) {
 	}
 
 	ms := now.UnixMilli()
+
+	// A subagent can work elsewhere (an isolated worktree): only the main
+	// thread says where the session is.
+	if e.Cwd != "" && e.AgentID == "" {
+		s.Cwd = e.Cwd
+	}
 
 	switch e.Name {
 	case SessionStart:
@@ -455,7 +465,10 @@ const (
 	// LabelCompact is roughly where auto-compaction runs, in tokens, which
 	// LabelContext is a percentage of. Absent when compaction is off, and
 	// then LabelContext is a percentage of the window.
-	LabelCompact   = "vitals.compact"
+	LabelCompact = "vitals.compact"
+	// LabelFolder is the top of the git checkout the session works in (a
+	// worktree's own root), else its folder: where its changes are.
+	LabelFolder    = "vitals.folder"
 	LabelSubagents = "vitals.subagents" // running subagents, "2"
 	// LabelMonitors lists each running monitor's deadline in unix ms, "0"
 	// for none, comma-separated: a monitor can end with no hook to say so,
@@ -464,12 +477,17 @@ const (
 )
 
 // Labels is what the terminal should carry for s. An absent label is cleared.
-// limitOf says where a model's context stops (see package compact).
-func Labels(s State, limitOf func(model string) compact.Limit) map[string]string {
+func Labels(s State, look Lookup) map[string]string {
 	labels := map[string]string{}
 
+	if s.Cwd != "" {
+		if folder := look.Root(s.Cwd); folder != "" {
+			labels[LabelFolder] = folder
+		}
+	}
+
 	if s.HasContext && s.Context.Tokens > 0 {
-		limit := limitOf(s.Context.Model)
+		limit := look.Limit(s.Context.Model)
 
 		full := limit.Window
 		if limit.CompactAt > 0 {
@@ -503,6 +521,15 @@ func Labels(s State, limitOf func(model string) compact.Limit) map[string]string
 	}
 
 	return labels
+}
+
+// Lookup is what Labels asks the outside world.
+type Lookup struct {
+	// Limit says where a model's context stops (see package compact).
+	Limit func(model string) compact.Limit
+	// Root is the top of the git checkout a folder is in (see package
+	// checkout).
+	Root func(dir string) string
 }
 
 // Changes is what must be written to move the terminal from published to

@@ -1,13 +1,21 @@
 # herdr-devkit
 
-A [Herdr app](https://herdr.dev) layout for working with Claude Code: Herdr's own window, with an agents sidebar that
-shows each agent's vitals. Under each Claude Code agent: how close its context is to auto-compacting, how many
-subagents it has running, and how many Monitor watches.
+A [Herdr app](https://herdr.dev) layout for working with Claude Code: Herdr's own window, with these changes:
 
-```
-herdr-vitals · fix login          <1m ◌
-▰▰▰▱▱▱▱▱ 42%   ⧉ 2   ◉ 1
-```
+- **Agents sidebar** (`devkit-agents`): each agent is a two-line card. Under a Claude Code agent's name: how close its
+  context is to auto-compacting, how many subagents it has running, and how many Monitor watches.
+
+  ```
+  herdr-vitals · fix login          <1m ◌
+     ▰▰▰▱▱▱▱▱ 42%   ⧉ 2   ◉ 1
+  ```
+
+- **Changes panel** (`devkit-changes`): changed files as a folder tree. Folders come first and collapse, show their
+  files' combined `+/−`, and chains of single folders merge into one row (`internal/vitals/`). For a Claude Code
+  agent it shows the checkout Claude is actually working in: Claude moves into a worktree inside its own process, so
+  the terminal (and Herdr's own panel) stays on the main checkout. Under the title, the branch, and the worktree's
+  name when it is a linked worktree (`110397 · worktree`, `fix-login · worktree 110397`, `detached at 1a2b3c4`). The
+  diff and the commit box are Herdr's.
 
 For the terminal version of Herdr (Herdr TUI), see [herdr-vitals](https://github.com/mcditchman/herdr-vitals).
 
@@ -29,6 +37,7 @@ Nothing runs in the background. Claude Code's own hooks report what happens, and
 |---|---|---|
 | Context | `vitals.ctx`, `vitals.tokens`, `vitals.window`, `vitals.compact` | The last ~512 KB of the transcript (never the whole file): the latest main-thread request's input + cache read + cache creation tokens, or a compaction's post-compaction size. Read on every turn, tool batch and compaction. The percentage is of where auto-compaction runs (below). |
 | Subagents | `vitals.subagents` | `SubagentStart` / `SubagentStop`. A background subagent counts until its "finished" notification: when it ends its turn while its own background work runs, Claude Code says it is "waiting", and it resumes later. |
+| Checkout | `vitals.folder` | Every main-thread hook event's `cwd`, walked up to the nearest `.git` (a worktree's `.git` file stops it there): the top of the checkout Claude works in. Stays put while Claude `cd`s around inside it. |
 | Monitors | `vitals.monitors` | `PostToolUse` on `Monitor`, until its script exits (a notification with a status), it expires, or a `TaskStop` ends it. The label lists each monitor's deadline, so the mod stops counting one at its timeout even if no hook says so. |
 
 Every `Stop` hook also carries Claude Code's own list of in-flight background work, which corrects the counts if an
