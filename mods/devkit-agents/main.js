@@ -254,9 +254,14 @@ export default class Agents extends View {
     if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
     if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
     if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-    // Idle: a ring; done: a dot.
+    // vitals: done gets a green "Done" chip like blocked's "Needs you" (a green dot where a header
+    // already says "Done"). ansi2, not t.done: some themes make done blue.
+    const green = t.ansi2 ?? color;
+    if (a.status === "done" && compact) return div().size(7).mx(3).flex_none().rounded(4).bg(green);
+    if (a.status === "done") return div().flex_none().px(6).h(18).rounded(5).bg(green + "26").text_size(10.5).font_semibold().text_color(green).flex().items_center().child("Done");
+    // Idle: a ring.
     if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
+    return div().size(7).mx(3).flex_none().rounded(4).bg(t.dim + "00");
   }
 
   render(cx) {
